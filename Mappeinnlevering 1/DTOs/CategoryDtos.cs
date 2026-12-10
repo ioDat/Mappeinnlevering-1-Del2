@@ -2,7 +2,7 @@
 
 namespace Mappeinnlevering_1.DTOs;
 
-public class CategoryDtos
+public class CategoryDto
 {
     public int Id { get; set; }
 

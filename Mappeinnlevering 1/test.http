@@ -1,4 +1,4 @@
-﻿### LOGIN
+### LOGIN
 ### Verify that a user can authenticate and receive a JWT token
 POST http://localhost:5221/api/auth/login
 Content-Type: application/json
@@ -30,7 +30,7 @@ Content-Type: application/json
 
 ### CREATE OFFER
 ### Verify that a valid offer can be created on an active listing
-POST http://localhost:5221/api/offers/25
+POST http://localhost:5221/api/listings/25/offers
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -42,7 +42,7 @@ Content-Type: application/json
 
 ### DUPLICATE OFFER TEST
 ### Verify that a user cannot have multiple pending offers on the same listing
-POST http://localhost:5221/api/offers/24
+POST http://localhost:5221/api/listings/24/offers
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -61,7 +61,8 @@ Authorization: Bearer {{token}}
 
 ### VERIFY ACCEPTED OFFER
 ### Verify that the offer status changed to Accepted
-GET http://localhost:5221/api/offers/36
+GET http://localhost:5221/api/offers/my
+Authorization: Bearer {{token}}
 
 
 ###
@@ -78,10 +79,28 @@ GET http://localhost:5221/api/listings
 
 ###
 
+### SEARCH AND FILTER LISTINGS
+### Verify search, filters and sorting
+GET http://localhost:5221/api/listings?search=sykkel&categoryId=2&minPrice=500&maxPrice=10000&sort=price_asc
+
+###
+
+### LISTING DETAILS
+### Verify seller name, offer count and price evaluation
+GET http://localhost:5221/api/listings/1
+
+###
+
+### OFFERS ON A LISTING (seller only, others get 403)
+GET http://localhost:5221/api/listings/25/offers
+Authorization: Bearer {{token}}
+
+###
+
 # OWN LISTING RULE
 # Verify that a user cannot place an offer on their own listing.
-# Expected result: 409 Conflict
-POST http://localhost:5221/api/offers/21
+# Expected result: 400 Bad Request
+POST http://localhost:5221/api/listings/21/offers
 Authorization: Bearer CfDJ8Hnm2kXp4atKtDGhYkLR7uN39rm2cjnWMdOyo6pLOQnNSxnBxCsD9txLdzCbhh_y2aJ48ivDK9SqycdFRVOS72HYw-rCQiTsc0BhAagiRGVgO53VlyeskIDHuCs38O3xzAHfpujXi2rYcHnfwz5-BpcGJSD9tPq3LRGofv0z3Nj9PYMY-K7hILiN8RGTqSW_mtjXWZ10wZezTStGsBTVo7RzjEYJxl33twhkpbpO2aUi6Mg6mm5cHwpoX95KGR_-NwA0Sj0Lbnu4IjhnHa5VFDvu7BCO1xfHfCsE0uErp5e8K5ixqYA1iqiFoo0AaoYVXfScZJ0-5TzgIDRj1wSbY9TlJJhS-ZhFsY3pj8kq4SSHDVVJExcHMHnRJecDn9FzqIFd622eN6t4_gP1c6Clp4vVOKIJkx_BQKOs9qIvU-mWkiMmwS7ftR5VjMhS74W8M_NNU6Gq-VHMzvhXF1fg5ZxMN4PslUQBxp3e2M-e4U0tFnJMRhXb3-4ikO8aYG4shOTNWjFabDV-V5KypHcUVDwTTZAEtM-IAxW_PHv6LLB4oIpLfGDFemcktM4glhPi_0-CJLa-PH2lfXrgCSqEUqubvnGdJ5QhT1AZUFO8A6sIA29RoITuyGaKj_puTBhtdGzKCtxmkvNr51rHQDSZmkPhscELUR3-aqSQhn65JgnnO7DbUd3p2UTVFQhur552fcewYgb7eX7xf9PdUn960pqsOpvgrMMVlx44lZBGu0k2l-kKmO31vA3iAfSKzwyQDaaqiiUZ8B3_r1o5xaiIwuT8XH-Vffu_JL3mBaLGnR44
 Content-Type: application/json
 
@@ -94,8 +113,8 @@ Content-Type: application/json
 # MINIMUM OFFER RULE
 # Verify that offers below 50% of asking price are rejected.
 # Listing 22 has price 409, so 100 should fail.
-# Expected result: 409 Conflict
-POST http://localhost:5221/api/offers/22
+# Expected result: 400 Bad Request
+POST http://localhost:5221/api/listings/22/offers
 Authorization: Bearer CfDJ8Hnm2kXp4atKtDGhYkLR7uN39rm2cjnWMdOyo6pLOQnNSxnBxCsD9txLdzCbhh_y2aJ48ivDK9SqycdFRVOS72HYw-rCQiTsc0BhAagiRGVgO53VlyeskIDHuCs38O3xzAHfpujXi2rYcHnfwz5-BpcGJSD9tPq3LRGofv0z3Nj9PYMY-K7hILiN8RGTqSW_mtjXWZ10wZezTStGsBTVo7RzjEYJxl33twhkpbpO2aUi6Mg6mm5cHwpoX95KGR_-NwA0Sj0Lbnu4IjhnHa5VFDvu7BCO1xfHfCsE0uErp5e8K5ixqYA1iqiFoo0AaoYVXfScZJ0-5TzgIDRj1wSbY9TlJJhS-ZhFsY3pj8kq4SSHDVVJExcHMHnRJecDn9FzqIFd622eN6t4_gP1c6Clp4vVOKIJkx_BQKOs9qIvU-mWkiMmwS7ftR5VjMhS74W8M_NNU6Gq-VHMzvhXF1fg5ZxMN4PslUQBxp3e2M-e4U0tFnJMRhXb3-4ikO8aYG4shOTNWjFabDV-V5KypHcUVDwTTZAEtM-IAxW_PHv6LLB4oIpLfGDFemcktM4glhPi_0-CJLa-PH2lfXrgCSqEUqubvnGdJ5QhT1AZUFO8A6sIA29RoITuyGaKj_puTBhtdGzKCtxmkvNr51rHQDSZmkPhscELUR3-aqSQhn65JgnnO7DbUd3p2UTVFQhur552fcewYgb7eX7xf9PdUn960pqsOpvgrMMVlx44lZBGu0k2l-kKmO31vA3iAfSKzwyQDaaqiiUZ8B3_r1o5xaiIwuT8XH-Vffu_JL3mBaLGnR44
 Content-Type: application/json
 
@@ -107,7 +126,7 @@ Content-Type: application/json
 
 # CREATE OFFER FOR WITHDRAW TEST
 # Verify that a valid pending offer can be created.
-POST http://localhost:5221/api/offers/25
+POST http://localhost:5221/api/listings/25/offers
 Authorization: Bearer CfDJ8Hnm2kXp4atKtDGhYkLR7uN39rm2cjnWMdOyo6pLOQnNSxnBxCsD9txLdzCbhh_y2aJ48ivDK9SqycdFRVOS72HYw-rCQiTsc0BhAagiRGVgO53VlyeskIDHuCs38O3xzAHfpujXi2rYcHnfwz5-BpcGJSD9tPq3LRGofv0z3Nj9PYMY-K7hILiN8RGTqSW_mtjXWZ10wZezTStGsBTVo7RzjEYJxl33twhkpbpO2aUi6Mg6mm5cHwpoX95KGR_-NwA0Sj0Lbnu4IjhnHa5VFDvu7BCO1xfHfCsE0uErp5e8K5ixqYA1iqiFoo0AaoYVXfScZJ0-5TzgIDRj1wSbY9TlJJhS-ZhFsY3pj8kq4SSHDVVJExcHMHnRJecDn9FzqIFd622eN6t4_gP1c6Clp4vVOKIJkx_BQKOs9qIvU-mWkiMmwS7ftR5VjMhS74W8M_NNU6Gq-VHMzvhXF1fg5ZxMN4PslUQBxp3e2M-e4U0tFnJMRhXb3-4ikO8aYG4shOTNWjFabDV-V5KypHcUVDwTTZAEtM-IAxW_PHv6LLB4oIpLfGDFemcktM4glhPi_0-CJLa-PH2lfXrgCSqEUqubvnGdJ5QhT1AZUFO8A6sIA29RoITuyGaKj_puTBhtdGzKCtxmkvNr51rHQDSZmkPhscELUR3-aqSQhn65JgnnO7DbUd3p2UTVFQhur552fcewYgb7eX7xf9PdUn960pqsOpvgrMMVlx44lZBGu0k2l-kKmO31vA3iAfSKzwyQDaaqiiUZ8B3_r1o5xaiIwuT8XH-Vffu_JL3mBaLGnR44
 Content-Type: application/json
 
@@ -126,13 +145,14 @@ Authorization: Bearer CfDJ8Hnm2kXp4atKtDGhYkLR7uN39rm2cjnWMdOyo6pLOQnNSxnBxCsD9t
 
 # VERIFY WITHDRAW STATUS
 # Verify that offer status changed to Withdrawn.
-GET http://localhost:5221/api/offers/37
+GET http://localhost:5221/api/offers/my
+Authorization: Bearer {{token}}
 
 ###
 
 # CREATE OFFER FOR REJECT TEST
 # Verify that a valid pending offer can be created.
-POST http://localhost:5221/api/offers/26
+POST http://localhost:5221/api/listings/26/offers
 Authorization: Bearer CfDJ8Hnm2kXp4atKtDGhYkLR7uN39rm2cjnWMdOyo6pLOQnNSxnBxCsD9txLdzCbhh_y2aJ48ivDK9SqycdFRVOS72HYw-rCQiTsc0BhAagiRGVgO53VlyeskIDHuCs38O3xzAHfpujXi2rYcHnfwz5-BpcGJSD9tPq3LRGofv0z3Nj9PYMY-K7hILiN8RGTqSW_mtjXWZ10wZezTStGsBTVo7RzjEYJxl33twhkpbpO2aUi6Mg6mm5cHwpoX95KGR_-NwA0Sj0Lbnu4IjhnHa5VFDvu7BCO1xfHfCsE0uErp5e8K5ixqYA1iqiFoo0AaoYVXfScZJ0-5TzgIDRj1wSbY9TlJJhS-ZhFsY3pj8kq4SSHDVVJExcHMHnRJecDn9FzqIFd622eN6t4_gP1c6Clp4vVOKIJkx_BQKOs9qIvU-mWkiMmwS7ftR5VjMhS74W8M_NNU6Gq-VHMzvhXF1fg5ZxMN4PslUQBxp3e2M-e4U0tFnJMRhXb3-4ikO8aYG4shOTNWjFabDV-V5KypHcUVDwTTZAEtM-IAxW_PHv6LLB4oIpLfGDFemcktM4glhPi_0-CJLa-PH2lfXrgCSqEUqubvnGdJ5QhT1AZUFO8A6sIA29RoITuyGaKj_puTBhtdGzKCtxmkvNr51rHQDSZmkPhscELUR3-aqSQhn65JgnnO7DbUd3p2UTVFQhur552fcewYgb7eX7xf9PdUn960pqsOpvgrMMVlx44lZBGu0k2l-kKmO31vA3iAfSKzwyQDaaqiiUZ8B3_r1o5xaiIwuT8XH-Vffu_JL3mBaLGnR44
 Content-Type: application/json
 
@@ -151,7 +171,8 @@ Authorization: Bearer CfDJ8Hnm2kXp4atKtDGhYkLR7uN39rm2cjnWMdOyo6pLOQnNSxnBxCsD9t
 
 # VERIFY REJECT STATUS
 # Verify that offer status changed to Rejected.
-GET http://localhost:5221/api/offers/38
+GET http://localhost:5221/api/offers/my
+Authorization: Bearer {{token}}
 
 ###
 
@@ -159,7 +180,7 @@ GET http://localhost:5221/api/offers/38
 # LOGIN AS KARI
 # Verify authorization rules with another user
 
-POST http://localhost:5221/login?useCookies=false
+POST http://localhost:5221/api/auth/login
 Content-Type: application/json
 
 {

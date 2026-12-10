@@ -1,4 +1,4 @@
-﻿using Mappeinnlevering_1.DTOs;
+using Mappeinnlevering_1.DTOs;
 using Mappeinnlevering_1.Models;
 using Mappeinnlevering_1.Models.Enums;
 using Mappeinnlevering_1.Repositories.Interfaces;
@@ -6,6 +6,9 @@ using Mappeinnlevering_1.Services.Interfaces;
 
 namespace Mappeinnlevering_1.Services;
 
+// Feil kastes slik og blir til statuskoder i OffersController:
+// KeyNotFoundException -> 404, UnauthorizedAccessException -> 403,
+// InvalidOperationException -> 400 (egen annonse / under 50 %) eller 409
 public class OfferService : IOfferService
 {
     private readonly IOfferRepository _offerRepository;
@@ -19,48 +22,31 @@ public class OfferService : IOfferService
         _listingRepository = listingRepository;
     }
 
-    public async Task<List<OfferDtos>> GetAllAsync()
+    public async Task<List<OfferDto>> GetForListingAsync(int listingId, string userId)
     {
-        var offers = await _offerRepository.GetAllAsync();
+        var listing = await _listingRepository.GetByIdAsync(listingId)
+                      ?? throw new KeyNotFoundException();
 
-        return offers.Select(o => new OfferDtos
-        {
-            Id = o.Id,
-            ListingId = o.ListingId,
-            BuyerId = o.BuyerId,
-            Amount = o.Amount,
-            Status = o.Status,
-            CreatedDate = o.CreatedDate
-        }).ToList();
+        if (listing.SellerId != userId)
+            throw new UnauthorizedAccessException();
+
+        var offers = await _offerRepository.GetByListingIdAsync(listingId);
+        return offers.Select(ToDto).ToList();
     }
 
-    public async Task<OfferDtos?> GetByIdAsync(int id)
+    public async Task<List<OfferDto>> GetMyOffersAsync(string buyerId)
     {
-        var offer = await _offerRepository.GetByIdAsync(id);
-
-        if (offer == null)
-            return null;
-
-        return new OfferDtos
-        {
-            Id = offer.Id,
-            ListingId = offer.ListingId,
-            BuyerId = offer.BuyerId,
-            Amount = offer.Amount,
-            Status = offer.Status,
-            CreatedDate = offer.CreatedDate
-        };
+        var offers = await _offerRepository.GetByBuyerIdAsync(buyerId);
+        return offers.Select(ToDto).ToList();
     }
 
-    public async Task<OfferDtos> CreateAsync(
+    public async Task<OfferDto> CreateAsync(
         int listingId,
         string buyerId,
         CreateOfferDto dto)
     {
-        var listing = await _listingRepository.GetByIdAsync(listingId);
-
-        if (listing == null)
-            throw new Exception("Listing not found");
+        var listing = await _listingRepository.GetByIdAsync(listingId)
+                      ?? throw new KeyNotFoundException();
 
         if (listing.SellerId == buyerId)
             throw new InvalidOperationException(
@@ -82,7 +68,7 @@ public class OfferService : IOfferService
         if (existingOffer != null)
         {
             throw new InvalidOperationException(
-                "You alredy have a pending offer for this listing.");
+                "You already have a pending offer for this listing.");
         }
 
         var offer = new Offer
@@ -97,23 +83,19 @@ public class OfferService : IOfferService
         await _offerRepository.AddAsync(offer);
         await _offerRepository.SaveChangesAsync();
 
-        return new OfferDtos
-        {
-            Id = offer.Id,
-            ListingId = offer.ListingId,
-            BuyerId = offer.BuyerId,
-            Amount = offer.Amount,
-            Status = offer.Status,
-            CreatedDate = offer.CreatedDate
-        };
+        return ToDto(offer);
     }
 
-    public async Task<bool> WithdrawAsync(int id)
+    // Bare budgiver kan trekke sitt eget bud
+    public async Task<bool> WithdrawAsync(int id, string userId)
     {
         var offer = await _offerRepository.GetByIdAsync(id);
 
         if (offer == null)
             return false;
+
+        if (offer.BuyerId != userId)
+            throw new UnauthorizedAccessException();
 
         if (offer.Status != OfferStatus.Pending)
             throw new InvalidOperationException(
@@ -128,16 +110,13 @@ public class OfferService : IOfferService
         return true;
     }
 
-    public async Task<bool> AcceptAsync(int id)
+    // Bare selger kan akseptere. Alt lagres med én SaveChanges, som er én transaksjon.
+    public async Task<bool> AcceptAsync(int id, string userId)
     {
         var offer = await _offerRepository.GetByIdAsync(id);
 
         if (offer == null)
             return false;
-
-        if (offer.Status != OfferStatus.Pending)
-            throw new InvalidOperationException(
-                "Only pending offers can be accepted.");
 
         var listing =
             await _listingRepository.GetByIdAsync(
@@ -145,6 +124,17 @@ public class OfferService : IOfferService
 
         if (listing == null)
             return false;
+
+        if (listing.SellerId != userId)
+            throw new UnauthorizedAccessException();
+
+        if (offer.Status != OfferStatus.Pending)
+            throw new InvalidOperationException(
+                "Only pending offers can be accepted.");
+
+        if (listing.Status != ListingStatus.Active)
+            throw new InvalidOperationException(
+                "Listing must be active.");
 
         offer.Status = OfferStatus.Accepted;
 
@@ -177,12 +167,21 @@ public class OfferService : IOfferService
         return true;
     }
 
-    public async Task<bool> RejectAsync(int id)
+    // Bare selger kan avslå
+    public async Task<bool> RejectAsync(int id, string userId)
     {
         var offer = await _offerRepository.GetByIdAsync(id);
 
         if (offer == null)
             return false;
+
+        var listing = await _listingRepository.GetByIdAsync(offer.ListingId);
+
+        if (listing == null)
+            return false;
+
+        if (listing.SellerId != userId)
+            throw new UnauthorizedAccessException();
 
         if (offer.Status != OfferStatus.Pending)
             throw new InvalidOperationException(
@@ -195,5 +194,18 @@ public class OfferService : IOfferService
         await _offerRepository.SaveChangesAsync();
 
         return true;
+    }
+
+    private static OfferDto ToDto(Offer o)
+    {
+        return new OfferDto
+        {
+            Id = o.Id,
+            ListingId = o.ListingId,
+            BuyerId = o.BuyerId,
+            Amount = o.Amount,
+            Status = o.Status,
+            CreatedDate = o.CreatedDate
+        };
     }
 }

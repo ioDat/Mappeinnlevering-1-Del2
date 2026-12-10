@@ -1,4 +1,4 @@
-﻿using Mappeinnlevering_1.DTOs;
+using Mappeinnlevering_1.DTOs;
 using Mappeinnlevering_1.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,20 +11,23 @@ namespace Mappeinnlevering_1.Controllers;
 public class ListingsController : ControllerBase
 {
     private readonly IListingService _service;
-    
+
     public ListingsController(IListingService service)
     {
         _service = service;
     }
-    
+
+    // GET /api/listings?search=&categoryId=&condition=&minPrice=&maxPrice=&sort=
     [HttpGet]
-    public async Task<ActionResult<List<ListingDtos>>> GetAll()
+    public async Task<ActionResult<List<ListingDto>>> Search(
+        [FromQuery] ListingQueryDto query)
     {
-        return await _service.GetAllAsync();
+        return Ok(await _service.SearchAsync(query));
     }
 
+    // Inkluderer selgerens navn, antall bud og prisvurdering
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<ListingDtos>> GetById(int id)
+    public async Task<ActionResult<ListingDetailsDto>> GetById(int id)
     {
         var listing = await _service.GetByIdAsync(id);
 
@@ -33,10 +36,10 @@ public class ListingsController : ControllerBase
 
         return Ok(listing);
     }
-    
+
     [Authorize]
     [HttpGet("my")]
-    public async Task<ActionResult<List<ListingDtos>>> GetMyList()
+    public async Task<ActionResult<List<ListingDto>>> GetMyList()
     {
         var sellerId = User.FindFirstValue(
             ClaimTypes.NameIdentifier);
@@ -52,7 +55,7 @@ public class ListingsController : ControllerBase
 
     [Authorize]
     [HttpPost]
-    public async Task<ActionResult<ListingDtos>> Create(
+    public async Task<ActionResult<ListingDto>> Create(
         CreateListingDto dto)
     {
         var sellerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -61,10 +64,10 @@ public class ListingsController : ControllerBase
             return Unauthorized();
 
         var listing = await _service.CreateAsync(dto, sellerId);
-        
+
         return CreatedAtAction(
-            nameof(GetById), 
-            new { id = listing.Id }, 
+            nameof(GetById),
+            new { id = listing.Id },
             listing);
     }
 

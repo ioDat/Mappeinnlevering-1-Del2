@@ -14,32 +14,32 @@ public class CategoryService : ICategoryService
         _repository = repository;
     }
 
-    public async Task<List<CategoryDtos>> GetAllAsync()
+    public async Task<List<CategoryDto>> GetAllAsync()
     {
         var categories = await _repository.GetAllAsync();
 
-        return categories.Select(c => new CategoryDtos
+        return categories.Select(c => new CategoryDto
         {
             Id = c.Id,
             Name = c.Name
         }).ToList();
     }
 
-    public async Task<CategoryDtos?> GetByIdAsync(int id)
+    public async Task<CategoryDto?> GetByIdAsync(int id)
     {
         var category = await _repository.GetByIdAsync(id);
 
         if (category == null)
             return null;
 
-        return new CategoryDtos
+        return new CategoryDto
         {
             Id = category.Id,
             Name = category.Name
         };
     }
 
-    public async Task<CategoryDtos> CreateAsync(CreateCategoryDto dto)
+    public async Task<CategoryDto> CreateAsync(CreateCategoryDto dto)
     {
         var category = new Category
         {
@@ -49,7 +49,7 @@ public class CategoryService : ICategoryService
         await _repository.AddAsync(category);
         await _repository.SaveChangesAsync();
 
-        return new CategoryDtos
+        return new CategoryDto
         {
             Id = category.Id,
             Name = category.Name

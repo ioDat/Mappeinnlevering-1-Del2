@@ -1,17 +1,17 @@
-﻿using Mappeinnlevering_1.DTOs;
+using Mappeinnlevering_1.DTOs;
 
 namespace Mappeinnlevering_1.Services.Interfaces;
 
 public interface IListingService
 {
-    Task<List<ListingDtos>> GetAllAsync();
+    Task<List<ListingDto>> SearchAsync(ListingQueryDto query);
 
-    Task<List<ListingDtos>> GetMyListingsAsync(
+    Task<List<ListingDto>> GetMyListingsAsync(
         string sellerId);
 
-    Task<ListingDtos?> GetByIdAsync(int id);
+    Task<ListingDetailsDto?> GetByIdAsync(int id);
 
-    Task<ListingDtos> CreateAsync(
+    Task<ListingDto> CreateAsync(
         CreateListingDto dto,
         string sellerId);
 

@@ -1,4 +1,4 @@
-﻿using Mappeinnlevering_1.Data;
+using Mappeinnlevering_1.Data;
 using Mappeinnlevering_1.Models;
 using Mappeinnlevering_1.Models.Enums;
 using Mappeinnlevering_1.Repositories.Interfaces;
@@ -15,11 +15,6 @@ public class OfferRepository : IOfferRepository
         _context = context;
     }
 
-    public async Task<List<Offer>> GetAllAsync()
-    {
-        return await _context.Offers.ToListAsync();
-    }
-
     public async Task<Offer?> GetByIdAsync(int id)
     {
         return await _context.Offers
@@ -30,6 +25,14 @@ public class OfferRepository : IOfferRepository
     {
         return await _context.Offers
             .Where(o => o.ListingId == listingId)
+            .ToListAsync();
+    }
+
+    public async Task<List<Offer>> GetByBuyerIdAsync(string buyerId)
+    {
+        return await _context.Offers
+            .Where(o => o.BuyerId == buyerId)
+            .OrderByDescending(o => o.CreatedDate)
             .ToListAsync();
     }
 

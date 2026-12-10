@@ -12,7 +12,7 @@ public class ListingServiceTests
 
     public ListingServiceTests()
     {
-        _service = new ListingService(_listings);
+        _service = new ListingService(_listings, new AnalyticsService(new MockAnalyticsRepository()));
     }
 
     // 6. Prisendring lager en PriceChange med riktig gammel og ny pris

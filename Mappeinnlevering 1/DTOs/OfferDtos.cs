@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Mappeinnlevering_1.DTOs;
 
-public class OfferDtos
+public class OfferDto
 {
     public int Id { get; set; }
     

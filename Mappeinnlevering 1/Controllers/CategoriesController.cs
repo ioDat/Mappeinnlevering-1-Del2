@@ -18,13 +18,13 @@ public class CategoriesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<CategoryDtos>>> GetAll()
+    public async Task<ActionResult<List<CategoryDto>>> GetAll()
     {
         return Ok(await _service.GetAllAsync());
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<CategoryDtos>> GetById(int id)
+    public async Task<ActionResult<CategoryDto>> GetById(int id)
     {
         var category = await _service.GetByIdAsync(id);
         
@@ -36,7 +36,7 @@ public class CategoriesController : ControllerBase
 
     [Authorize(Roles = "Admin")]
     [HttpPost]
-    public async Task<ActionResult<CategoryDtos>> Create(
+    public async Task<ActionResult<CategoryDto>> Create(
         CreateCategoryDto dto)
     {
         var category = await _service.CreateAsync(dto);
