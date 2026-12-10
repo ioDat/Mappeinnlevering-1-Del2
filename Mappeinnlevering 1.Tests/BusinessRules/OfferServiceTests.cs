@@ -68,12 +68,36 @@ public class OfferServiceTests
         var accepted = _offers.Add(listing.Id, "kjoper", 900);
         var other = _offers.Add(listing.Id, "annen", 800);
 
-        await _service.AcceptAsync(accepted.Id);
+        await _service.AcceptAsync(accepted.Id, "selger");
 
         Assert.Equal(ListingStatus.Sold, listing.Status);
         Assert.Equal(900, listing.SoldPrice);
         Assert.NotNull(listing.SoldDate);
         Assert.Equal(OfferStatus.Accepted, accepted.Status);
         Assert.Equal(OfferStatus.Rejected, other.Status);
+    }
+
+    // Bare selger kan akseptere bud
+    [Fact]
+    public async Task AcceptOffer_ByNonSeller_IsForbidden()
+    {
+        var listing = _listings.Add("selger", 1000);
+        var offer = _offers.Add(listing.Id, "kjoper", 900);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            _service.AcceptAsync(offer.Id, "kjoper"));
+
+        Assert.Equal(ListingStatus.Active, listing.Status);
+    }
+
+    // Bare budgiver kan trekke budet
+    [Fact]
+    public async Task WithdrawOffer_ByOtherUser_IsForbidden()
+    {
+        var listing = _listings.Add("selger", 1000);
+        var offer = _offers.Add(listing.Id, "kjoper", 900);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            _service.WithdrawAsync(offer.Id, "annen"));
     }
 }

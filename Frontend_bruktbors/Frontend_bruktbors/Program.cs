@@ -8,6 +8,15 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
     .AddInteractiveWebAssemblyComponents();
 
+// HttpClient mot API-et. Base-URL-en leses fra appsettings.json ("ApiBaseUrl").
+builder.Services.AddHttpClient("Api", client =>
+    client.BaseAddress = new Uri(builder.Configuration["ApiBaseUrl"]
+        ?? throw new InvalidOperationException("ApiBaseUrl mangler i appsettings.json")));
+
+// Gjør at "@inject HttpClient" gir samme API-klient på serveren som i WebAssembly.
+builder.Services.AddScoped(sp =>
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("Api"));
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

@@ -1,4 +1,4 @@
-﻿using Mappeinnlevering_1.DTOs;
+using Mappeinnlevering_1.DTOs;
 using Mappeinnlevering_1.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +7,7 @@ using System.Security.Claims;
 namespace Mappeinnlevering_1.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/offers")]
 public class OffersController : ControllerBase
 {
@@ -17,32 +18,38 @@ public class OffersController : ControllerBase
         _service = service;
     }
 
-    [HttpGet]
-    public async Task<ActionResult<List<OfferDtos>>> GetAll()
-    {
-        return Ok(await _service.GetAllAsync());
-    }
+    private string? UserId => User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-    [HttpGet("{id}")]
-    public async Task<ActionResult<OfferDtos>> GetById(int id)
+    // GET /api/listings/{id}/offers  (bare selger)
+    // Ruten starter med "/" og erstatter derfor "api/offers"
+    [HttpGet("/api/listings/{listingId:int}/offers")]
+    public async Task<ActionResult<List<OfferDto>>> GetForListing(int listingId)
     {
-        var offer = await _service.GetByIdAsync(id);
+        string? userId = UserId;
+        if (userId == null)
+            return Unauthorized();
 
-        if (offer == null)
+        try
+        {
+            return Ok(await _service.GetForListingAsync(listingId, userId));
+        }
+        catch (KeyNotFoundException)
+        {
             return NotFound();
-
-        return Ok(offer);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
     }
 
-    [Authorize]
-    [HttpPost("{listingId}")]
-    public async Task<ActionResult<OfferDtos>> Create(
+    // POST /api/listings/{id}/offers  (innlogget, ikke selger)
+    [HttpPost("/api/listings/{listingId:int}/offers")]
+    public async Task<ActionResult<OfferDto>> Create(
         int listingId,
         CreateOfferDto dto)
     {
-        var userId = User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
-
+        string? userId = UserId;
         if (userId == null)
             return Unauthorized();
 
@@ -54,7 +61,11 @@ public class OffersController : ControllerBase
                     userId,
                     dto);
 
-            return Ok(offer);
+            return Created($"/api/listings/{listingId}/offers", offer);
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
         }
         catch (InvalidOperationException ex)
         {
@@ -68,56 +79,63 @@ public class OffersController : ControllerBase
         }
     }
 
-    [Authorize]
-    [HttpPost("{id}/withdraw")]
+    // GET /api/offers/my
+    [HttpGet("my")]
+    public async Task<ActionResult<List<OfferDto>>> GetMyOffers()
+    {
+        string? userId = UserId;
+        if (userId == null)
+            return Unauthorized();
+
+        return Ok(await _service.GetMyOffersAsync(userId));
+    }
+
+    // POST /api/offers/{id}/withdraw  (budgiver)
+    [HttpPost("{id:int}/withdraw")]
     public async Task<IActionResult> Withdraw(int id)
     {
-        try
-        {
-            var success = await _service.WithdrawAsync(id);
+        string? userId = UserId;
+        if (userId == null)
+            return Unauthorized();
 
-            if (!success)
-                return NotFound();
-
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(ex.Message);
-        }
+        return await Run(() => _service.WithdrawAsync(id, userId));
     }
 
-    [Authorize]
-    [HttpPost("{id}/accept")]
+    // POST /api/offers/{id}/accept  (selger av annonsen)
+    [HttpPost("{id:int}/accept")]
     public async Task<IActionResult> Accept(int id)
     {
-        try
-        {
-            var success = await _service.AcceptAsync(id);
+        string? userId = UserId;
+        if (userId == null)
+            return Unauthorized();
 
-            if (!success)
-                return NotFound();
-
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(ex.Message);
-        }
+        return await Run(() => _service.AcceptAsync(id, userId));
     }
 
-    [Authorize]
-    [HttpPost("{id}/reject")]
+    // POST /api/offers/{id}/reject  (selger av annonsen)
+    [HttpPost("{id:int}/reject")]
     public async Task<IActionResult> Reject(int id)
+    {
+        string? userId = UserId;
+        if (userId == null)
+            return Unauthorized();
+
+        return await Run(() => _service.RejectAsync(id, userId));
+    }
+
+    // Felles statuskoder for withdraw/accept/reject: 204, 404, 403 eller 409
+    private async Task<IActionResult> Run(Func<Task<bool>> action)
     {
         try
         {
-            var success = await _service.RejectAsync(id);
-
-            if (!success)
+            if (!await action())
                 return NotFound();
 
             return NoContent();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
         }
         catch (InvalidOperationException ex)
         {

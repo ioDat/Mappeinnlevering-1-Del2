@@ -1,4 +1,4 @@
-﻿using Mappeinnlevering_1.DTOs;
+using Mappeinnlevering_1.DTOs;
 using Mappeinnlevering_1.Models;
 using Mappeinnlevering_1.Models.Enums;
 using Mappeinnlevering_1.Repositories.Interfaces;
@@ -9,81 +9,46 @@ namespace Mappeinnlevering_1.Services;
 public class ListingService : IListingService
 {
     private readonly IListingRepository _repository;
+    private readonly IAnalyticsService _analytics;
 
-    public ListingService(IListingRepository repository)
+    public ListingService(IListingRepository repository, IAnalyticsService analytics)
     {
         _repository = repository;
+        _analytics = analytics;
     }
 
-    public async Task<List<ListingDtos>> GetAllAsync()
+    public async Task<List<ListingDto>> SearchAsync(ListingQueryDto query)
     {
-        var listings = await _repository.GetAllAsync();
+        var listings = await _repository.SearchAsync(query);
 
-        return listings.Select(l => new ListingDtos
-        {
-            Id = l.Id,
-            Title = l.Title,
-            Description = l.Description,
-            Price = l.Price,
-            Condition = l.Condition,
-            Status = l.Status,
-            ImageUrl = l.ImageUrl,
-            CreateDate = l.CreatedDate,
-            SoldDate = l.SoldDate,
-            SoldPrice = l.SoldPrice,
-            CategoryId = l.CategoryId,
-            SellerId = l.SellerId
-        }).ToList();
+        return listings.Select(l => ToDto(l, new ListingDto())).ToList();
     }
 
-    public async Task<ListingDtos?> GetByIdAsync(int id)
+    // Inkluderer selgerens navn, antall bud og prisvurdering (krav B)
+    public async Task<ListingDetailsDto?> GetByIdAsync(int id)
     {
         var listing = await _repository.GetByIdAsync(id);
 
         if (listing == null)
             return null;
 
-        return new ListingDtos
-        {
-            Id = listing.Id,
-            Title = listing.Title,
-            Description = listing.Description,
-            Price = listing.Price,
-            Condition = listing.Condition,
-            Status = listing.Status,
-            ImageUrl = listing.ImageUrl,
-            CreateDate = listing.CreatedDate,
-            SoldDate = listing.SoldDate,
-            SoldPrice = listing.SoldPrice,
-            CategoryId = listing.CategoryId,
-            SellerId = listing.SellerId
-        };
+        var dto = ToDto(listing, new ListingDetailsDto());
+        dto.OfferCount = await _repository.CountOffersAsync(id);
+        dto.PriceEvaluation = await _analytics.EvaluateListingPriceAsync(id);
+
+        return dto;
     }
 
-    public async Task<List<ListingDtos>> GetMyListingsAsync(
+    public async Task<List<ListingDto>> GetMyListingsAsync(
         string sellerId)
     {
         var listings =
             await _repository.GetMyListingsAsync(sellerId);
 
-        return listings.Select(l => new ListingDtos
-        {
-            Id = l.Id,
-            Title = l.Title,
-            Description = l.Description,
-            Price = l.Price,
-            Condition = l.Condition,
-            Status = l.Status,
-            ImageUrl = l.ImageUrl,
-            CreateDate = l.CreatedDate,
-            SoldDate = l.SoldDate,
-            SoldPrice = l.SoldPrice,
-            CategoryId = l.CategoryId,
-            SellerId = l.SellerId
-        }).ToList();
+        return listings.Select(l => ToDto(l, new ListingDto())).ToList();
     }
 
-    public async Task<ListingDtos> CreateAsync(
+    public async Task<ListingDto> CreateAsync(
         CreateListingDto dto,
         string sellerId)
     {
@@ -178,5 +143,24 @@ public class ListingService : IListingService
         await _repository.SaveChangesAsync();
 
         return true;
+    }
+
+    // Felles mapping fra entitet til DTO (brukes av både ListingDto og ListingDetailsDto)
+    private static T ToDto<T>(Listing l, T dto) where T : ListingDto
+    {
+        dto.Id = l.Id;
+        dto.Title = l.Title;
+        dto.Description = l.Description;
+        dto.Price = l.Price;
+        dto.Condition = l.Condition;
+        dto.Status = l.Status;
+        dto.ImageUrl = l.ImageUrl;
+        dto.CreateDate = l.CreatedDate;
+        dto.SoldDate = l.SoldDate;
+        dto.SoldPrice = l.SoldPrice;
+        dto.CategoryId = l.CategoryId;
+        dto.SellerId = l.SellerId;
+        dto.SellerName = l.Seller?.FullName ?? string.Empty;
+        return dto;
     }
 }

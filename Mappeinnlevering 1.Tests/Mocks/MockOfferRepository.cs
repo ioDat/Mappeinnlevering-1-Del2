@@ -9,8 +9,6 @@ public class MockOfferRepository : IOfferRepository
 {
     public List<Offer> Offers = new List<Offer>();
 
-    public Task<List<Offer>> GetAllAsync() => Task.FromResult(Offers);
-
     public Task<Offer?> GetByIdAsync(int id) =>
         Task.FromResult(Offers.FirstOrDefault(o => o.Id == id));
 
@@ -20,6 +18,9 @@ public class MockOfferRepository : IOfferRepository
 
     public Task<List<Offer>> GetByListingIdAsync(int listingId) =>
         Task.FromResult(Offers.Where(o => o.ListingId == listingId).ToList());
+
+    public Task<List<Offer>> GetByBuyerIdAsync(string buyerId) =>
+        Task.FromResult(Offers.Where(o => o.BuyerId == buyerId).ToList());
 
     public Task AddAsync(Offer offer)
     {

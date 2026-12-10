@@ -1,3 +1,4 @@
+using Mappeinnlevering_1.DTOs;
 using Mappeinnlevering_1.Models;
 using Mappeinnlevering_1.Models.Enums;
 using Mappeinnlevering_1.Repositories.Interfaces;
@@ -10,13 +11,16 @@ public class MockListingRepository : IListingRepository
     public List<Listing> Listings = new List<Listing>();
     public List<PriceChange> PriceChanges = new List<PriceChange>();
 
-    public Task<List<Listing>> GetAllAsync() => Task.FromResult(Listings);
+    public Task<List<Listing>> SearchAsync(ListingQueryDto query) =>
+        Task.FromResult(Listings.Where(l => l.Status == ListingStatus.Active).ToList());
 
     public Task<List<Listing>> GetMyListingsAsync(string sellerId) =>
         Task.FromResult(Listings.Where(l => l.SellerId == sellerId).ToList());
 
     public Task<Listing?> GetByIdAsync(int id) =>
         Task.FromResult(Listings.FirstOrDefault(l => l.Id == id));
+
+    public Task<int> CountOffersAsync(int listingId) => Task.FromResult(0);
 
     public Task AddAsync(Listing listing)
     {

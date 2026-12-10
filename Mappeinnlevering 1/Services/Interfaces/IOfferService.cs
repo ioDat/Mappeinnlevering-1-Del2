@@ -1,22 +1,23 @@
-﻿using Mappeinnlevering_1.DTOs;
-using Mappeinnlevering_1.Models;
+using Mappeinnlevering_1.DTOs;
 
 namespace Mappeinnlevering_1.Services.Interfaces;
 
 public interface IOfferService
 {
-    Task<List<OfferDtos>> GetAllAsync();
-    
-    Task<OfferDtos?> GetByIdAsync(int id);
+    // GET /api/listings/{id}/offers (bare selger)
+    Task<List<OfferDto>> GetForListingAsync(int listingId, string userId);
 
-    Task<OfferDtos> CreateAsync(
+    // GET /api/offers/my
+    Task<List<OfferDto>> GetMyOffersAsync(string buyerId);
+
+    Task<OfferDto> CreateAsync(
         int listingId,
         string buyerId,
         CreateOfferDto dto);
 
-    Task<bool> WithdrawAsync(int id);
-    
-    Task<bool> AcceptAsync(int id);
-    
-    Task<bool> RejectAsync(int id);
+    Task<bool> WithdrawAsync(int id, string userId);
+
+    Task<bool> AcceptAsync(int id, string userId);
+
+    Task<bool> RejectAsync(int id, string userId);
 }
