@@ -1,4 +1,8 @@
 <Solution>
   <Project Path="Mappeinnlevering 1/Mappeinnlevering 1.csproj" />
+  <Folder Name="/Frontend_bruktbors/">
+    <Project Path="Frontend_bruktbors/Frontend_bruktbors.Client/Frontend_bruktbors.Client.csproj" />
+    <Project Path="Frontend_bruktbors/Frontend_bruktbors/Frontend_bruktbors.csproj" />
+  </Folder>
   <Project Path="Mappeinnlevering 1.Tests/Mappeinnlevering 1.Tests.csproj" />
 </Solution>
