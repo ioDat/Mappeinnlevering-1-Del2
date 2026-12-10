@@ -1,0 +1,71 @@
+﻿@page "/login"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<PageTitle>Logg inn</PageTitle>
+<h1>Logg inn</h1>
+
+@if (Registered) { <div class="alert alert-success">Kontoen er opprettet. Du kan nå logge inn.</div> }
+@if (error != null) { <div class="alert alert-danger">@error</div> }
+
+<EditForm Model="Input" FormName="login" OnValidSubmit="LoginAsync" style="max-width: 400px">
+    <DataAnnotationsValidator />
+    <div class="mb-3">
+        <label class="form-label">E-post</label>
+        <InputText @bind-Value="Input.Email" class="form-control" />
+        <ValidationMessage For="() => Input.Email" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Passord</label>
+        <InputText @bind-Value="Input.Password" type="password" class="form-control" />
+        <ValidationMessage For="() => Input.Password" />
+    </div>
+    <button type="submit" class="btn btn-primary">Logg inn</button>
+    <a href="register" class="ms-2">Ny bruker? Registrer deg</a>
+</EditForm>
+
+@code {
+    [CascadingParameter] public HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] public LoginModel Input { get; set; } = new();
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] public bool Registered { get; set; }
+
+    private string? error;
+
+    private async Task LoginAsync()
+    {
+        // 1. Logg inn mot API-et og få tokenet
+        var response = await Http.PostAsJsonAsync("api/auth/login", Input);
+        if (!response.IsSuccessStatusCode)
+        {
+            error = "Feil e-post eller passord.";
+            return;
+        }
+        var login = await response.Content.ReadFromJsonAsync<LoginResponse>();
+
+        // 2. Hent id, navn og roller med tokenet
+        var request = new HttpRequestMessage(HttpMethod.Get, "api/auth/me");
+        request.Headers.Authorization = new("Bearer", login!.AccessToken);
+        var me = await (await Http.SendAsync(request)).Content.ReadFromJsonAsync<UserDto>();
+
+        // 3. Lagre alt i innloggings-cookien
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, me!.Id),
+            new(ClaimTypes.Name, string.IsNullOrEmpty(me.FullName) ? me.Email : me.FullName),
+            new(ClaimTypes.Email, me.Email),
+            new("access_token", login.AccessToken)
+        };
+        claims.AddRange(me.Roles.Select(r => new Claim(ClaimTypes.Role, r)));
+
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignInAsync(new ClaimsPrincipal(identity));
+
+        // Godta bare lokale adresser, så ingen kan sende brukeren videre til en annen nettside
+        bool isLocal = ReturnUrl != null && ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//");
+        Nav.NavigateTo(isLocal ? ReturnUrl! : "/");
+    }
+}

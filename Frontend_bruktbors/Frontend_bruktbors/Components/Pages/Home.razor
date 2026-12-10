@@ -5,3 +5,12 @@
 <h1>Hello, world!</h1>
 
 Welcome to your new app.
+
+<AuthorizeView>
+    <Authorized>
+        <p>Innlogget som @context.User.Identity?.Name</p>
+        <form action="logout" method="post"><AntiforgeryToken /><button class="btn btn-secondary">Logg ut</button></form>
+    </Authorized>
+    <NotAuthorized><a href="login">Logg inn</a></NotAuthorized>
+</AuthorizeView>
+

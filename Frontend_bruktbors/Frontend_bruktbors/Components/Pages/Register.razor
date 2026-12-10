@@ -1,0 +1,50 @@
+﻿@page "/register"
+@using Frontend_bruktbors.Client.Models
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<PageTitle>Registrer deg</PageTitle>
+<h1>Registrer deg</h1>
+
+@foreach (var e in errors) { <div class="alert alert-danger">@e</div> }
+
+<EditForm Model="Input" FormName="register" OnValidSubmit="RegisterAsync" style="max-width: 400px">
+    <DataAnnotationsValidator />
+    <div class="mb-3">
+        <label class="form-label">E-post</label>
+        <InputText @bind-Value="Input.Email" class="form-control" />
+        <ValidationMessage For="() => Input.Email" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Passord</label>
+        <InputText @bind-Value="Input.Password" type="password" class="form-control" />
+        <ValidationMessage For="() => Input.Password" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Gjenta passord</label>
+        <InputText @bind-Value="Input.ConfirmPassword" type="password" class="form-control" />
+        <ValidationMessage For="() => Input.ConfirmPassword" />
+    </div>
+    <button type="submit" class="btn btn-primary">Opprett konto</button>
+</EditForm>
+
+@code {
+    [SupplyParameterFromForm] public RegisterModel Input { get; set; } = new();
+    private List<string> errors = new();
+
+    private async Task RegisterAsync()
+    {
+        var response = await Http.PostAsJsonAsync("api/auth/register",
+            new { Input.Email, Input.Password });
+
+        if (response.IsSuccessStatusCode)
+        {
+            Nav.NavigateTo("/login?registered=true");
+            return;
+        }
+
+        // API-et svarer med en liste over feil, for eksempel krav til passordet
+        var problem = await response.Content.ReadFromJsonAsync<ApiProblem>();
+        errors = problem?.Errors.SelectMany(e => e.Value).ToList() ?? new() { "Registreringen feilet." };
+    }
+}
