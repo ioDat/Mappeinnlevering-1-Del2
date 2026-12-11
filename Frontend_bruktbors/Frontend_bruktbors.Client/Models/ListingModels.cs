@@ -48,6 +48,20 @@ public static class Display
         _ => "Defekt"
     };
     
+    public static string Status(ListingStatus s) => s switch
+    {
+        ListingStatus.Active => "Til salgs",
+        ListingStatus.Sold => "Solgt",
+        _ => "Fjernet"
+    };
+
+    public static string Offer(OfferStatus s) => s switch
+    {
+        OfferStatus.Pending => "Venter på svar",
+        OfferStatus.Accepted => "Akseptert",
+        OfferStatus.Rejected => "Avslått",
+        _ => "Trukket"
+    };
     
 }
 

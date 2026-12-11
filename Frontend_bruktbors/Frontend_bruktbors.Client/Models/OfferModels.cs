@@ -18,4 +18,6 @@ public class OfferDto
 public class FavoriteDto
 {
     public int ListingId { get; set; }
+    public string Title { get; set; } = "";
+    public int Price { get; set; }
 }
