@@ -1,0 +1,71 @@
+﻿@page "/stats"
+@attribute [StreamRendering]
+@using System.Globalization
+@inject HttpClient Http
+
+<PageTitle>Markedsstatistikk – Bruktbørsen</PageTitle>
+<h1>Markedsstatistikk</h1>
+<p class="text-muted">Basert på alle solgte annonser. Bruk tallene til å sette riktig pris og vite hva du kan forvente.</p>
+
+@if (stats == null)
+{
+    <p>Laster statistikk ...</p>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-md-2 g-4">
+        @foreach (var s in stats.OrderByDescending(s => s.SoldCount))
+        {
+            <div class="col">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h2 class="h5 card-title">
+                            <a href="/?categoryId=@s.CategoryId">@s.CategoryName</a>
+                        </h2>
+                        <p class="text-muted small">
+                            @s.ActiveCount til salgs, @s.SoldCount solgt, @s.RemoveCount fjernet
+                        </p>
+
+                        @if (s.SoldCount == 0)
+                        {
+                            <p class="mb-0">Ingen salg i denne kategorien ennå.</p>
+                        }
+                        else
+                        {
+                            <table class="table table-sm mb-3">
+                                <tbody>
+                                    <tr><td>Median salgspris</td><td class="text-end fw-bold">@Kr(s.MedianSoldPrice)</td></tr>
+                                    <tr><td>Gjennomsnittlig salgspris</td><td class="text-end">@Kr(s.AverageSoldPrice)</td></tr>
+                                    <tr><td>Standardavvik</td><td class="text-end">@Kr(s.StandardDeviationSoldPrice)</td></tr>
+                                    <tr><td>Salgstid i snitt</td><td class="text-end">@Number(s.AverageDaysToSell) dager</td></tr>
+                                    <tr><td>Avslag i snitt</td><td class="text-end">@Number(s.AverageDiscountPercent) %</td></tr>
+                                    <tr><td>Salgsandel</td><td class="text-end">@Number(s.SalesRate * 100) %</td></tr>
+                                </tbody>
+                            </table>
+
+                            <ul class="small mb-0">
+                                <li>Halvparten av varene selges for under @Kr(s.MedianSoldPrice).</li>
+                                <li>En vare blir i snitt solgt etter @Number(s.AverageDaysToSell) dager.</li>
+                                <li>Selgere går i snitt ned @Number(s.AverageDiscountPercent) % fra opprinnelig pris.</li>
+                                <li>@Number(s.SalesRate * 100) % av annonsene i kategorien blir solgt.</li>
+                            </ul>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<CategoryStatsDto>? stats;
+    private static readonly CultureInfo Nb = new("nb-NO");
+
+    protected override async Task OnInitializedAsync()
+    {
+        stats = await Http.GetFromJsonAsync<List<CategoryStatsDto>>("api/analytics/overview");
+    }
+
+    private static string Kr(double? v) => v == null ? "–" : Display.Price((int)Math.Round(v.Value));
+    private static string Number(double? v) => v == null ? "–" : Math.Round(v.Value).ToString("N0", Nb);
+}
