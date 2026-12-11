@@ -42,6 +42,9 @@ else
             @* Prisvurdering i klartekst *@
             <div class="alert @RatingCss">@RatingText</div>
             
+            @* bud + favorittknap *@
+            <ListingActions ListingId="listing.Id" SellerId="@listing.SellerId" Price="listing.Price"
+                            IsActive="listing.Status == ListingStatus.Active" @rendermode="InteractiveServer" />
         </div>
     </div>
 

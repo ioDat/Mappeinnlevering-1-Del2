@@ -1,0 +1,151 @@
+﻿@using System.Security.Claims
+@inject HttpClient Http
+@inject AuthenticationStateProvider Auth
+
+<div class="card card-body bg-light">
+    @if (!loggedIn)
+    {
+        <p class="mb-0"><a href="login?returnUrl=/listings/@ListingId">Logg inn</a> for å gi bud eller lagre annonsen.</p>
+    }
+    else if (isSeller)
+    {
+        <p class="mb-0">Dette er din egen annonse.</p>
+    }
+    else if (State != null)
+    {
+        <button class="btn btn-outline-secondary btn-sm mb-3 align-self-start" disabled="@busy" @onclick="ToggleFavoriteAsync">
+            @(State.IsFavorite ? "Fjern fra favoritter" : "Lagre som favoritt")
+        </button>
+
+        @if (State.MyOffer != null)
+        {
+            <p>Du har gitt et bud på <strong>@Display.Price(State.MyOffer.Amount)</strong>. Venter på svar fra selgeren.</p>
+            <button class="btn btn-outline-danger align-self-start" disabled="@busy" @onclick="WithdrawAsync">Trekk budet</button>
+        }
+        else if (IsActive)
+        {
+            <label class="form-label">Ditt bud (minst @Display.Price(MinAmount))</label>
+            <div class="input-group">
+                <input type="number" class="form-control" @bind="amount" min="@MinAmount" />
+                <button class="btn btn-primary" disabled="@busy" @onclick="GiveOfferAsync">Gi bud</button>
+            </div>
+        }
+        else
+        {
+            <p class="mb-0">Annonsen er ikke lenger til salgs.</p>
+        }
+
+        @if (success != null) { <div class="alert alert-success mt-3 mb-0">@success</div> }
+        @if (error != null) { <div class="alert alert-danger mt-3 mb-0">@error</div> }
+    }
+</div>
+
+@code {
+    [Parameter] public int ListingId { get; set; }
+    [Parameter] public string SellerId { get; set; } = "";
+    [Parameter] public int Price { get; set; }
+    [Parameter] public bool IsActive { get; set; }
+
+    // Hentes en gang under prerendering og gjenbrukes når komponenten blir interaktiv
+    [PersistentState] public ActionState? State { get; set; }
+
+    public class ActionState
+    {
+        public bool IsFavorite { get; set; }
+        public OfferDto? MyOffer { get; set; }
+    }
+
+    private bool loggedIn, isSeller, busy;
+    private int amount;
+    private string? success, error;
+
+    // 50 % av prisen, rundet opp
+    private int MinAmount => (Price + 1) / 2;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        loggedIn = user.Identity?.IsAuthenticated == true;
+        isSeller = user.FindFirstValue(ClaimTypes.NameIdentifier) == SellerId;
+
+        if (!loggedIn || isSeller) return;
+
+        // Hent bare hvis tilstanden ikke allerede ble overført fra prerenderingen
+        State ??= await LoadStateAsync();
+        amount = MinAmount;
+    }
+
+    private async Task<ActionState> LoadStateAsync()
+    {
+        var favorites = await Http.GetFromJsonAsync<List<FavoriteDto>>("api/favorites") ?? new();
+        var offers = await Http.GetFromJsonAsync<List<OfferDto>>("api/offers/my") ?? new();
+
+        return new ActionState
+        {
+            IsFavorite = favorites.Any(f => f.ListingId == ListingId),
+            MyOffer = offers.FirstOrDefault(o => o.ListingId == ListingId && o.Status == OfferStatus.Pending)
+        };
+    }
+
+    private async Task GiveOfferAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var response = await Http.PostAsJsonAsync($"api/listings/{ListingId}/offers", new { Amount = amount });
+            if (!response.IsSuccessStatusCode) { error = await ErrorTextAsync(response); return; }
+
+            State!.MyOffer = await response.Content.ReadFromJsonAsync<OfferDto>();
+            success = "Budet ditt er sendt til selgeren.";
+        });
+    }
+
+    private async Task WithdrawAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var response = await Http.PostAsync($"api/offers/{State!.MyOffer!.Id}/withdraw", null);
+            if (!response.IsSuccessStatusCode) { error = await ErrorTextAsync(response); return; }
+
+            State.MyOffer = null;
+            success = "Budet ditt er trukket.";
+        });
+    }
+
+    private async Task ToggleFavoriteAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var response = State!.IsFavorite
+                ? await Http.DeleteAsync($"api/favorites/{ListingId}")
+                : await Http.PostAsync($"api/favorites/{ListingId}", null);
+            if (!response.IsSuccessStatusCode) { error = await ErrorTextAsync(response); return; }
+
+            State.IsFavorite = !State.IsFavorite;
+            success = State.IsFavorite ? "Lagret i favoritter." : "Fjernet fra favoritter.";
+        });
+    }
+
+    // Felles for alle knappene: nullstill meldinger og hindre dobbeltklikk
+    private async Task RunAsync(Func<Task> action)
+    {
+        busy = true;
+        success = error = null;
+        try { await action(); }
+        catch (HttpRequestException) { error = "Fikk ikke kontakt med serveren. Prøv igjen."; }
+        finally { busy = false; }
+    }
+
+    // Statuskoder fra API-et oversatt til meldinger brukeren forstår
+    private async Task<string> ErrorTextAsync(HttpResponseMessage response)
+    {
+        string text = await response.Content.ReadAsStringAsync();
+        return (int)response.StatusCode switch
+        {
+            400 => $"Budet må være minst {Display.Price(MinAmount)}, som er 50 % av prisen.",
+            409 when text.Contains("pending") => "Du har allerede et aktivt bud på denne annonsen.",
+            409 => "Annonsen er ikke lenger til salgs, eller budet kan ikke endres.",
+            401 => "Innloggingen har gått ut. Logg inn på nytt.",
+            _ => "Noe gikk galt. Prøv igjen senere."
+        };
+    }
+}
