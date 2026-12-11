@@ -1,0 +1,236 @@
+﻿@page "/listings/new"
+@page "/listings/{Id:int}/edit"
+@attribute [Authorize]
+@rendermode InteractiveWebAssembly
+@using Microsoft.AspNetCore.Authorization
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<PageTitle>@(IsEdit ? "Endre annonse" : "Legg ut annonse") – Bruktbørsen</PageTitle>
+<h1>@(IsEdit ? "Endre annonse" : "Legg ut annonse")</h1>
+
+@if (error != null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (Form == null || Categories == null)
+{
+    <p>Laster ...</p>
+}
+else
+{
+    <EditForm Model="Form" OnValidSubmit="SaveAsync" style="max-width: 640px">
+        <DataAnnotationsValidator />
+
+        <div class="mb-3">
+            <label class="form-label">Tittel</label>
+            <InputText @bind-Value="Form.Title" class="form-control" />
+            <ValidationMessage For="() => Form.Title" />
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-sm-6">
+                <label class="form-label">Kategori</label>
+                <InputSelect @bind-Value="Form.CategoryId" @bind-Value:after="UpdateSuggestionAsync"
+                             class="form-select" disabled="@IsEdit">
+                    <option value="0">Velg kategori</option>
+                    @foreach (var c in Categories)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => Form.CategoryId" />
+            </div>
+            <div class="col-12 col-sm-6">
+                <label class="form-label">Tilstand</label>
+                <InputSelect @bind-Value="Form.Condition" @bind-Value:after="UpdateSuggestionAsync" class="form-select">
+                    @foreach (var c in Enum.GetValues<Condition>())
+                    {
+                        <option value="@c">@Display.Condition(c)</option>
+                    }
+                </InputSelect>
+            </div>
+        </div>
+
+        @* Prisforslaget oppdateres når brukern velger kategori og tilstand *@
+        @if (Suggestion != null)
+        {
+            <div class="alert @(Suggestion.HasEnoughData ? "alert-info" : "alert-secondary")">
+                @if (Suggestion.HasEnoughData)
+                {
+                    <div>
+                        Lignende varer i denne tilstanden selges for rundt
+                        <strong>@Display.Price(Suggestion.SuggestedPrice ?? 0)</strong>
+                        (basert på @Suggestion.NumberOfSales salg).
+                    </div>
+                    @if (PriceComparison != null)
+                    {
+                        <div class="mt-1">@PriceComparison</div>
+                    }
+                    <button type="button" class="btn btn-sm btn-outline-primary mt-2"
+                            @onclick="() => Form.Price = Suggestion.SuggestedPrice ?? Form.Price">
+                        Bruk foreslått pris
+                    </button>
+                }
+                else
+                {
+                    <div>Det er for få salg i denne kategorien til å gi et prisforslag (krever minst 3).</div>
+                }
+            </div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label">Pris (kr)</label>
+            <InputNumber @bind-Value="Form.Price" class="form-control" />
+            <ValidationMessage For="() => Form.Price" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Beskrivelse</label>
+            <InputTextArea @bind-Value="Form.Description" class="form-control" rows="5" />
+            <ValidationMessage For="() => Form.Description" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Bilde-URL (valgfritt)</label>
+            <InputText @bind-Value="Form.ImageUrl" class="form-control" placeholder="https://..." />
+            <ValidationMessage For="() => Form.ImageUrl" />
+        </div>
+
+        <button type="submit" class="btn btn-primary" disabled="@busy">
+            @(IsEdit ? "Lagre endringer" : "Legg ut annonse")
+        </button>
+        <a href="my" class="btn btn-link">Avbryt</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    // Hente en gang under prerendering på serveren og overføres til nettleseren
+    [PersistentState] public List<CategoryDto>? Categories { get; set; }
+    [PersistentState] public ListingForm? Form { get; set; }
+    [PersistentState] public PriceSuggestionDto? Suggestion { get; set; }
+
+    private bool busy;
+    private string? error;
+
+    private bool IsEdit => Id != null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Categories ??= await Http.GetFromJsonAsync<List<CategoryDto>>("api/categories") ?? new();
+
+        if (Form == null)
+        {
+            Form = IsEdit ? await LoadListingAsync() : new ListingForm();
+
+            if (IsEdit && Form != null)
+                await UpdateSuggestionAsync();
+        }
+    }
+
+    private async Task<ListingForm?> LoadListingAsync()
+    {
+        var listing = await Http.GetFromJsonAsync<ListingDto>($"api/listings/{Id}");
+        if (listing == null) return null;
+
+        return new ListingForm
+        {
+            Title = listing.Title,
+            Description = listing.Description,
+            Price = listing.Price,
+            Condition = listing.Condition,
+            CategoryId = listing.CategoryId,
+            ImageUrl = listing.ImageUrl
+        };
+    }
+
+    // Henter prisforslag fra analysemodulen når kategori eller tilstand endres
+    private async Task UpdateSuggestionAsync()
+    {
+        if (Form == null || Form.CategoryId == 0)
+        {
+            Suggestion = null;
+            return;
+        }
+
+        try
+        {
+            Suggestion = await Http.GetFromJsonAsync<PriceSuggestionDto>(
+                $"api/analytics/price-suggestion?categoryId={Form.CategoryId}&condition={Form.Condition}");
+        }
+        catch (HttpRequestException)
+        {
+            Suggestion = null;
+        }
+    }
+
+    // Sammenligner prisen brukeren har skrevet med prisforslaget
+    private string? PriceComparison
+    {
+        get
+        {
+            if (Form == null || Form.Price <= 0 || Suggestion?.SuggestedPrice is not int suggested || suggested == 0)
+                return null;
+
+            double ratio = (double)Form.Price / suggested;
+            if (ratio > 1.3) return "Prisen din er høy sammenlignet med lignende salg. Den kan ta lengre tid å selge.";
+            if (ratio < 0.7) return "Prisen din er lav sammenlignet med lignende salg. Du kan trolig få mer for den.";
+            return "Prisen din er i tråd med lignende salg.";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            HttpResponseMessage response;
+            int listingId;
+
+            if (IsEdit)
+            {
+                response = await Http.PutAsJsonAsync($"api/listings/{Id}", Form);
+                listingId = Id!.Value;
+            }
+            else
+            {
+                response = await Http.PostAsJsonAsync("api/listings", Form);
+                var created = response.IsSuccessStatusCode
+                    ? await response.Content.ReadFromJsonAsync<ListingDto>()
+                    : null;
+                listingId = created?.Id ?? 0;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                error = ErrorText((int)response.StatusCode);
+                return;
+            }
+
+            Nav.NavigateTo($"/listings/{listingId}");
+        }
+        catch (HttpRequestException)
+        {
+            error = "Fikk ikke kontakt med serveren. Prøv igjen.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    // Statuskoder fra API-et oversatt til meldinger brukeren forstår
+    private static string ErrorText(int status) => status switch
+    {
+        400 => "Noen av feltene er ugyldige. Sjekk at alt er fylt ut riktig.",
+        403 => "Du kan bare endre dine egne annonser.",
+        404 => "Fant ikke annonsen. Den kan ha blitt fjernet.",
+        409 => "Annonsen er solgt og kan ikke endres.",
+        401 => "Innloggingen har gått ut. Logg inn på nytt.",
+        _ => "Noe gikk galt. Prøv igjen senere."
+    };
+}
