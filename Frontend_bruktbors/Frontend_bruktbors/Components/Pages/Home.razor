@@ -1,7 +1,105 @@
 ﻿@page "/"
+@attribute [StreamRendering]
+@inject HttpClient Http
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Bruktbørsen</PageTitle>
+<h1>Finn brukte ting</h1>
 
-<h1>Hello, world!</h1>
+@* GET-skjema: filtrene havner i URL-en, f.eks. /?search=sykkel&sort=price_asc *@
+<form method="get" class="row g-2 mb-4">
+    <div class="col-12 col-md-4">
+        <input name="search" value="@Search" class="form-control" placeholder="Søk etter ..." />
+    </div>
+    <div class="col-6 col-md-2">
+        <select name="categoryId" class="form-select">
+            <option value="">Alle kategorier</option>
+            @foreach (var c in categories)
+            {
+                <option value="@c.Id" selected="@(c.Id == CategoryId)">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <select name="condition" class="form-select">
+            <option value="">Alle tilstander</option>
+            @foreach (var c in Enum.GetValues<Condition>())
+            {
+                <option value="@c" selected="@(c.ToString() == ConditionFilter)">@Display.Condition(c)</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-md-1">
+        <input name="minPrice" type="number" value="@MinPrice" class="form-control" placeholder="Fra kr" />
+    </div>
+    <div class="col-6 col-md-1">
+        <input name="maxPrice" type="number" value="@MaxPrice" class="form-control" placeholder="Til kr" />
+    </div>
+    <div class="col-8 col-md-1">
+        <select name="sort" class="form-select">
+            <option value="newest" selected="@(Sort is null or "newest")">Nyeste</option>
+            <option value="price_asc" selected="@(Sort == "price_asc")">Lavest pris</option>
+            <option value="price_desc" selected="@(Sort == "price_desc")">Høyest pris</option>
+        </select>
+    </div>
+    <div class="col-4 col-md-1">
+        <button type="submit" class="btn btn-primary w-100">Søk</button>
+    </div>
+</form>
 
-Welcome to your new app.
+@if (listings == null)
+{
+    <p>Laster annonser ...</p>
+}
+else if (listings.Count == 0)
+{
+    <p>Ingen annonser passer søket ditt. <a href="/">Nullstill filtrene</a></p>
+}
+else
+{
+    <p class="text-muted">@listings.Count annonser</p>
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+        @foreach (var l in listings)
+        {
+            <div class="col">
+                <a href="listings/@l.Id" class="card h-100 text-decoration-none text-body">
+                    <img src="@(l.ImageUrl ?? "https://placehold.co/400x300?text=Ingen+bilde")"
+                         class="card-img-top" style="height: 180px; object-fit: cover" alt="@l.Title" />
+                    <div class="card-body">
+                        <h5 class="card-title mb-1">@l.Title</h5>
+                        <p class="fw-bold mb-1">@Display.Price(l.Price)</p>
+                        <span class="badge bg-secondary">@Display.Condition(l.Condition)</span>
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    // Leses fra URL-en
+    [SupplyParameterFromQuery] public string? Search { get; set; }
+    [SupplyParameterFromQuery] public int? CategoryId { get; set; }
+    [SupplyParameterFromQuery(Name = "condition")] public string? ConditionFilter { get; set; }
+    [SupplyParameterFromQuery] public int? MinPrice { get; set; }
+    [SupplyParameterFromQuery] public int? MaxPrice { get; set; }
+    [SupplyParameterFromQuery] public string? Sort { get; set; }
+
+    private List<CategoryDto> categories = new();
+    private List<ListingDto>? listings;
+
+    protected override async Task OnInitializedAsync()
+    {
+        categories = await Http.GetFromJsonAsync<List<CategoryDto>>("api/categories") ?? new();
+
+        // Send filtrene videre til API-et, bare de som har en verdi
+        var query = new List<string>();
+        if (!string.IsNullOrWhiteSpace(Search)) query.Add("search=" + Uri.EscapeDataString(Search));
+        if (CategoryId != null) query.Add("categoryId=" + CategoryId);
+        if (!string.IsNullOrEmpty(ConditionFilter)) query.Add("condition=" + ConditionFilter);
+        if (MinPrice != null) query.Add("minPrice=" + MinPrice);
+        if (MaxPrice != null) query.Add("maxPrice=" + MaxPrice);
+        if (!string.IsNullOrEmpty(Sort)) query.Add("sort=" + Sort);
+
+        listings = await Http.GetFromJsonAsync<List<ListingDto>>("api/listings?" + string.Join("&", query));
+    }
+}
