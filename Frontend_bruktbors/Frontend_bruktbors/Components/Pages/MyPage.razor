@@ -35,10 +35,13 @@ else
                     </div>
                     @if (l.Status == ListingStatus.Active)
                     {
-                        <button class="btn btn-outline-danger btn-sm align-self-start" disabled="@busy"
-                                @onclick="@(() => SendAsync(HttpMethod.Delete, $"api/listings/{l.Id}", "Annonsen er fjernet."))">
-                            Fjern annonse
-                        </button>
+                        <div class="d-flex gap-2 align-self-start">
+                            <a href="listings/@l.Id/edit" class="btn btn-outline-primary btn-sm">Endre</a>
+                            <button class="btn btn-outline-danger btn-sm" disabled="@busy"
+                                    @onclick="@(() => SendAsync(HttpMethod.Delete, $"api/listings/{l.Id}", "Annonsen er fjernet."))">
+                                Fjern annonse
+                            </button>
+                        </div>
                     }
                 </div>
 
@@ -158,7 +161,7 @@ else
             Favorites = await Http.GetFromJsonAsync<List<FavoriteDto>>("api/favorites") ?? new()
         };
 
-        // Budene på hver av mine annonser (bare selger har tilgang)
+        // Budene på hver av mine annonser
         foreach (var l in state.Listings.Where(l => l.Status != ListingStatus.Removed))
         {
             state.OffersByListing[l.Id] =
