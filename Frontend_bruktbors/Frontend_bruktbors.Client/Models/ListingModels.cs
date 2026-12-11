@@ -35,6 +35,8 @@ public static class Display
 {
     private static readonly CultureInfo Nb = new("nb-NO");
 
+    public static string Date(DateTime d) => d.ToLocalTime().ToString("d. MMMM yyyy", Nb);
+
     public static string Price(int price) => price.ToString("N0", Nb) + " kr";
 
     public static string Condition(Condition c) => c switch
@@ -45,4 +47,7 @@ public static class Display
         Models.Condition.Used => "Brukt",
         _ => "Defekt"
     };
+    
+    
 }
+

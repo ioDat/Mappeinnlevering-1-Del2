@@ -1,0 +1,105 @@
+﻿@page "/listings/{Id:int}"
+@attribute [StreamRendering]
+@using System.Net
+@inject HttpClient Http
+
+<PageTitle>@(listing?.Title ?? "Annonse") – Bruktbørsen</PageTitle>
+
+<a href="/" class="d-inline-block mb-3">← Tilbake til annonsene</a>
+
+@if (notFound)
+{
+    <div class="alert alert-warning">Fant ikke annonsen. Den kan ha blitt fjernet.</div>
+}
+else if (listing == null)
+{
+    <p>Laster annonse ...</p>
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-12 col-md-6">
+            <img src="@(listing.ImageUrl ?? "https://placehold.co/600x450?text=Ingen+bilde")"
+                 class="img-fluid rounded w-100" style="object-fit: cover; max-height: 420px" alt="@listing.Title" />
+        </div>
+
+        <div class="col-12 col-md-6">
+            @if (listing.Status == ListingStatus.Sold)
+            {
+                <span class="badge bg-dark mb-2">Solgt</span>
+            }
+            <h1 class="h3">@listing.Title</h1>
+            <p class="display-6 fw-bold">@Display.Price(listing.Price)</p>
+
+            <ul class="list-unstyled text-muted">
+                <li>Tilstand: <strong>@Display.Condition(listing.Condition)</strong></li>
+                <li>Kategori: <a href="/?categoryId=@listing.CategoryId">@categoryName</a></li>
+                <li>Selger: @listing.SellerName</li>
+                <li>Lagt ut @Display.Date(listing.CreateDate)</li>
+                <li>@listing.OfferCount bud så langt</li>
+            </ul>
+
+            @* Prisvurdering i klartekst *@
+            <div class="alert @RatingCss">@RatingText</div>
+            
+        </div>
+    </div>
+
+    <h2 class="h5 mt-4">Beskrivelse</h2>
+    <p style="white-space: pre-line">@(listing.Description ?? "Ingen beskrivelse.")</p>
+
+    <h2 class="h5 mt-4">Prishistorikk</h2>
+    @if (history == null || history.Changes.Count == 0)
+    {
+        <p class="text-muted">Prisen er ikke endret siden annonsen ble lagt ut.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var c in history.Changes.OrderBy(c => c.ChangedDate))
+            {
+                <li>@Display.Date(c.ChangedDate): @Display.Price(c.OldPrice) → <strong>@Display.Price(c.NewPrice)</strong></li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private ListingDetailsDto? listing;
+    private PriceHistoryDto? history;
+    private string categoryName = "";
+    private bool notFound;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var response = await Http.GetAsync($"api/listings/{Id}");
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            notFound = true;
+            return;
+        }
+
+        listing = await response.Content.ReadFromJsonAsync<ListingDetailsDto>();
+        history = await Http.GetFromJsonAsync<PriceHistoryDto>($"api/analytics/listings/{Id}/price-history");
+        categoryName = (await Http.GetFromJsonAsync<CategoryDto>($"api/categories/{listing!.CategoryId}"))?.Name ?? "";
+    }
+
+    // Prisvurderingen oversatt
+    private string RatingText => listing?.PriceEvaluation?.Rating switch
+    {
+        PriceRating.Low => $"Prisen er lav sammenlignet med {listing.PriceEvaluation.NumberOfSales} lignende salg i kategorien. Kan være et godt kjøp!",
+        PriceRating.Normal => $"Prisen er normal sammenlignet med {listing.PriceEvaluation.NumberOfSales} lignende salg i kategorien.",
+        PriceRating.High => $"Prisen er høy sammenlignet med {listing.PriceEvaluation.NumberOfSales} lignende salg i kategorien. Vurder å by lavere.",
+        _ => "Det er for få salg i denne kategorien til å vurdere prisen (krever minst 5)."
+    };
+
+    private string RatingCss => listing?.PriceEvaluation?.Rating switch
+    {
+        PriceRating.Low => "alert-success",
+        PriceRating.Normal => "alert-info",
+        PriceRating.High => "alert-warning",
+        _ => "alert-secondary"
+    };
+}
