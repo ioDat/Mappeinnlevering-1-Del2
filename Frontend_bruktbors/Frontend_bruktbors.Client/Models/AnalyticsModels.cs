@@ -29,3 +29,18 @@ public class PriceChangeDto
     public int NewPrice { get; set; }
     public DateTime ChangedDate { get; set; }
 }
+
+public class CategoryStatsDto
+{
+    public int CategoryId { get; set; }
+    public string CategoryName { get; set; } = "";
+    public int ActiveCount { get; set; }
+    public int SoldCount { get; set; }
+    public int RemoveCount { get; set; }
+    public double? AverageSoldPrice { get; set; }
+    public double? MedianSoldPrice { get; set; }
+    public double? StandardDeviationSoldPrice { get; set; }
+    public double? AverageDaysToSell { get; set; }
+    public double? AverageDiscountPercent { get; set; }
+    public double? SalesRate { get; set; }
+}

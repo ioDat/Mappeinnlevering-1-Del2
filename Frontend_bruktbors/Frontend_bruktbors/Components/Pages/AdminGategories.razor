@@ -1,0 +1,139 @@
+﻿@page "/admin/categories"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject HttpClient Http
+
+<PageTitle>Kategorier – Bruktbørsen</PageTitle>
+<h1>Kategorier</h1>
+
+@if (message != null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+<div class="input-group mb-4" style="max-width: 480px">
+    <input class="form-control" placeholder="Navn på ny kategori" maxlength="50" @bind="newName" />
+    <button class="btn btn-primary" disabled="@busy" @onclick="AddAsync">Legg til</button>
+</div>
+
+@if (Categories == null)
+{
+    <p>Laster ...</p>
+}
+else
+{
+    <ul class="list-group" style="max-width: 480px">
+        @foreach (var c in Categories)
+        {
+            <li class="list-group-item d-flex align-items-center gap-2">
+                @if (editId == c.Id)
+                {
+                    <input class="form-control form-control-sm" maxlength="50" @bind="editName" />
+                    <button class="btn btn-success btn-sm" disabled="@busy" @onclick="() => SaveAsync(c.Id)">Lagre</button>
+                    <button class="btn btn-link btn-sm" @onclick="() => editId = null">Avbryt</button>
+                }
+                else
+                {
+                    <span class="flex-grow-1">@c.Name</span>
+                    <button class="btn btn-outline-primary btn-sm" @onclick="() => StartEdit(c)">Endre</button>
+                    <button class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => DeleteAsync(c.Id)">Slett</button>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [PersistentState] public List<CategoryDto>? Categories { get; set; }
+
+    private string newName = "";
+    private string editName = "";
+    private int? editId;
+    private bool busy, isError;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Categories ??= await LoadAsync();
+    }
+
+    private async Task<List<CategoryDto>> LoadAsync() =>
+        await Http.GetFromJsonAsync<List<CategoryDto>>("api/categories") ?? new();
+
+    private void StartEdit(CategoryDto c)
+    {
+        editId = c.Id;
+        editName = c.Name;
+    }
+
+    private async Task AddAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            Show("Skriv inn et navn på kategorien.", true);
+            return;
+        }
+
+        await SendAsync(Http.PostAsJsonAsync("api/categories", new { Name = newName.Trim() }), "Kategorien er lagt til.");
+        if (!isError) newName = "";
+    }
+
+    private async Task SaveAsync(int id)
+    {
+        if (string.IsNullOrWhiteSpace(editName))
+        {
+            Show("Navnet kan ikke være tomt.", true);
+            return;
+        }
+
+        await SendAsync(Http.PutAsJsonAsync($"api/categories/{id}", new { Name = editName.Trim() }), "Kategorien er endret.");
+        if (!isError) editId = null;
+    }
+
+    private Task DeleteAsync(int id) =>
+        SendAsync(Http.DeleteAsync($"api/categories/{id}"), "Kategorien er slettet.");
+
+    // Felles for alle knappene: vent på svar, vis melding og last listen på nytt
+    private async Task SendAsync(Task<HttpResponseMessage> request, string successText)
+    {
+        busy = true;
+        try
+        {
+            var response = await request;
+            if (response.IsSuccessStatusCode)
+            {
+                Show(successText, false);
+                Categories = await LoadAsync();
+            }
+            else
+            {
+                Show(ErrorText((int)response.StatusCode), true);
+            }
+        }
+        catch (HttpRequestException)
+        {
+            Show("Fikk ikke kontakt med serveren. Prøv igjen.", true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Show(string text, bool error)
+    {
+        message = text;
+        isError = error;
+    }
+
+    // Statuskoder fra API-et oversatt til meldinger brukeren forstår
+    private static string ErrorText(int status) => status switch
+    {
+        409 => "Kategorien kan ikke slettes fordi den har annonser.",
+        400 => "Ugyldig navn. Navnet må være mellom 1 og 50 tegn.",
+        403 => "Bare administratorer kan endre kategorier.",
+        404 => "Fant ikke kategorien. Den kan allerede være slettet.",
+        _ => "Noe gikk galt. Prøv igjen senere."
+    };
+}
