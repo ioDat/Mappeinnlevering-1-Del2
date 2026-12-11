@@ -1,0 +1,212 @@
+@page "/my"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@inject HttpClient Http
+
+<PageTitle>Mine sider – Bruktbørsen</PageTitle>
+<h1>Mine sider</h1>
+
+@if (message != null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (State == null)
+{
+    <p>Laster ...</p>
+}
+else
+{
+    <h2 class="h4 mt-4">Mine annonser</h2>
+    @if (State.Listings.Count == 0)
+    {
+        <p class="text-muted">Du har ingen annonser ennå.</p>
+    }
+    @foreach (var l in State.Listings.OrderByDescending(l => l.CreateDate))
+    {
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between flex-wrap gap-2">
+                    <div>
+                        <a href="listings/@l.Id" class="fw-bold">@l.Title</a>
+                        <span class="badge bg-secondary ms-2">@Display.Status(l.Status)</span>
+                        <div>@Display.Price(l.Price)</div>
+                    </div>
+                    @if (l.Status == ListingStatus.Active)
+                    {
+                        <button class="btn btn-outline-danger btn-sm align-self-start" disabled="@busy"
+                                @onclick="@(() => SendAsync(HttpMethod.Delete, $"api/listings/{l.Id}", "Annonsen er fjernet."))">
+                            Fjern annonse
+                        </button>
+                    }
+                </div>
+
+                @if (State.OffersByListing.TryGetValue(l.Id, out var offers) && offers.Count > 0)
+                {
+                    <table class="table table-sm mt-3 mb-0">
+                        <thead><tr><th>Bud</th><th>Dato</th><th>Status</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var o in offers.OrderByDescending(o => o.Amount))
+                        {
+                            <tr>
+                                <td>@Display.Price(o.Amount)</td>
+                                <td>@Display.Date(o.CreatedDate)</td>
+                                <td>@Display.Offer(o.Status)</td>
+                                <td class="text-end">
+                                    @if (o.Status == OfferStatus.Pending && l.Status == ListingStatus.Active)
+                                    {
+                                        <button class="btn btn-success btn-sm" disabled="@busy"
+                                                @onclick="@(() => SendAsync(HttpMethod.Post, $"api/offers/{o.Id}/accept", "Budet er akseptert, og annonsen er markert som solgt."))">
+                                            Aksepter
+                                        </button>
+                                        <button class="btn btn-outline-secondary btn-sm ms-1" disabled="@busy"
+                                                @onclick="@(() => SendAsync(HttpMethod.Post, $"api/offers/{o.Id}/reject", "Budet er avslått."))">
+                                            Avslå
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+                else if (l.Status == ListingStatus.Active)
+                {
+                    <p class="text-muted small mt-2 mb-0">Ingen bud ennå.</p>
+                }
+            </div>
+        </div>
+    }
+
+    <h2 class="h4 mt-5">Mine bud</h2>
+    @if (State.MyOffers.Count == 0)
+    {
+        <p class="text-muted">Du har ikke gitt noen bud.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Annonse</th><th>Bud</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var o in State.MyOffers)
+            {
+                <tr>
+                    <td><a href="listings/@o.ListingId">@State.Titles.GetValueOrDefault(o.ListingId, "Annonse")</a></td>
+                    <td>@Display.Price(o.Amount)</td>
+                    <td>@Display.Offer(o.Status)</td>
+                    <td class="text-end">
+                        @if (o.Status == OfferStatus.Pending)
+                        {
+                            <button class="btn btn-outline-danger btn-sm" disabled="@busy"
+                                    @onclick="@(() => SendAsync(HttpMethod.Post, $"api/offers/{o.Id}/withdraw", "Budet er trukket."))">
+                                Trekk budet
+                            </button>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+
+    <h2 class="h4 mt-5">Favoritter</h2>
+    @if (State.Favorites.Count == 0)
+    {
+        <p class="text-muted">Du har ingen favoritter. Trykk «Lagre som favoritt» på en annonse.</p>
+    }
+    else
+    {
+        <ul class="list-group">
+            @foreach (var f in State.Favorites)
+            {
+                <li class="list-group-item d-flex justify-content-between">
+                    <a href="listings/@f.ListingId">@f.Title</a>
+                    <span>@Display.Price(f.Price)</span>
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [PersistentState] public MyState? State { get; set; }
+
+    public class MyState
+    {
+        public List<ListingDto> Listings { get; set; } = new();
+        public Dictionary<int, List<OfferDto>> OffersByListing { get; set; } = new();
+        public List<OfferDto> MyOffers { get; set; } = new();
+        public Dictionary<int, string> Titles { get; set; } = new();
+        public List<FavoriteDto> Favorites { get; set; } = new();
+    }
+
+    private bool busy, isError;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        State ??= await LoadAsync();
+    }
+
+    private async Task<MyState> LoadAsync()
+    {
+        var state = new MyState
+        {
+            Listings = await Http.GetFromJsonAsync<List<ListingDto>>("api/listings/my") ?? new(),
+            MyOffers = await Http.GetFromJsonAsync<List<OfferDto>>("api/offers/my") ?? new(),
+            Favorites = await Http.GetFromJsonAsync<List<FavoriteDto>>("api/favorites") ?? new()
+        };
+
+        // Budene på hver av mine annonser (bare selger har tilgang)
+        foreach (var l in state.Listings.Where(l => l.Status != ListingStatus.Removed))
+        {
+            state.OffersByListing[l.Id] =
+                await Http.GetFromJsonAsync<List<OfferDto>>($"api/listings/{l.Id}/offers") ?? new();
+        }
+
+        // Titler til annonsene jeg har bydd på
+        foreach (var id in state.MyOffers.Select(o => o.ListingId).Distinct())
+        {
+            var listing = await Http.GetFromJsonAsync<ListingDto>($"api/listings/{id}");
+            state.Titles[id] = listing?.Title ?? "Annonse";
+        }
+
+        return state;
+    }
+
+    // Felles for alle knappene: send kallet, vis melding og last data på nytt
+    private async Task SendAsync(HttpMethod method, string url, string successText)
+    {
+        busy = true;
+        message = null;
+        try
+        {
+            var response = await Http.SendAsync(new HttpRequestMessage(method, url));
+            isError = !response.IsSuccessStatusCode;
+            message = isError ? ErrorText((int)response.StatusCode) : successText;
+
+            if (!isError)
+                State = await LoadAsync();
+        }
+        catch (HttpRequestException)
+        {
+            isError = true;
+            message = "Fikk ikke kontakt med serveren. Prøv igjen.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    // Statuskoder fra API-et oversatt til meldinger brukeren forstår
+    private static string ErrorText(int status) => status switch
+    {
+        403 => "Du har ikke tilgang til å gjøre dette.",
+        404 => "Fant ikke budet eller annonsen. Den kan ha blitt fjernet.",
+        409 => "Dette kan ikke gjøres lenger, for eksempel fordi annonsen allerede er solgt.",
+        401 => "Innloggingen har gått ut. Logg inn på nytt.",
+        _ => "Noe gikk galt. Prøv igjen senere."
+    };
+}
